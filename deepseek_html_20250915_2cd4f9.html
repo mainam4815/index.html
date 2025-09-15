@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deriv Digit Match Analysis Tool</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f7f9;
+        }
+        .container {
+            background-color: white;
+            border-radius: 8px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        textarea {
+            width: 100%;
+            height: 120px;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-family: monospace;
+            resize: vertical;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 0;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .instructions {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #3498db;
+        }
+        .results {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+        @media (max-width: 768px) {
+            .results {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>Deriv Digit Match Analysis Tool</h1>
+    
+    <div class="container">
+        <div class="instructions">
+            <h3>How to use:</h3>
+            <p>Enter the last digits of price quotes (separated by commas, spaces, or new lines).</p>
+            <p>Example input: 2,5,7,2,3,8,1,2,5,4,6,9,0,2,3,5,7,8,2,1</p>
+        </div>
+        
+        <textarea id="digitInput" placeholder="Enter digits here...">2,5,7,2,3,8,1,2,5,4,6,9,0,2,3,5,7,8,2,1</textarea>
+        <br>
+        <button id="analyzeBtn">Analyze Digits</button>
+        <button id="clearBtn">Clear Input</button>
+        <button id="exampleBtn">Load Example Data</button>
+    </div>
+    
+    <div class="container" id="resultsContainer" style="display: none;">
+        <h2>Analysis Results</h2>
+        
+        <div class="results">
+            <div>
+                <h3>Digit Frequency</h3>
+                <table id="frequencyTable">
+                    <thead>
+                        <tr>
+                            <th>Digit</th>
+                            <th>Count</th>
+                            <th>Percentage</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            
+            <div>
+                <h3>Digit Distribution</h3>
+                <div class="chart-container">
+                    <canvas id="digitChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div>
+            <h3>Analysis Summary</h3>
+            <div id="summary"></div>
+        </div>
+        
+        <button id="exportBtn">Export Data as CSV</button>
+    </div>
+
+    <script>
+        // DOM elements
+        const digitInput = document.getElementById('digitInput');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const exampleBtn = document.getElementById('exampleBtn');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const frequencyTable = document.getElementById('frequencyTable');
+        const summaryDiv = document.getElementById('summary');
+        const exportBtn = document.getElementById('exportBtn');
+        
+        let digitChart = null;
+        
+        // Event listeners
+        analyzeBtn.addEventListener('click', analyzeDigits);
+        clearBtn.addEventListener('click', () => {
+            digitInput.value = '';
+            resultsContainer.style.display = 'none';
+        });
+        exampleBtn.addEventListener('click', loadExampleData);
+        exportBtn.addEventListener('click', exportData);
+        
+        // Load example data
+        function loadExampleData() {
+            const exampleDigits = [];
+            for (let i = 0; i < 100; i++) {
+                exampleDigits.push(Math.floor(Math.random() * 10));
+            }
+            digitInput.value = exampleDigits.join(',');
+        }
+        
+        // Analyze the digits
+        function analyzeDigits() {
+            const inputText = digitInput.value;
+            if (!inputText.trim()) {
+                alert('Please enter some digits to analyze.');
+                return;
+            }
+            
+            // Parse digits (allow commas, spaces, newlines as separators)
+            const digits = inputText
+                .split(/[\s,]+/)
+                .filter(d => d !== '')
+                .map(d => {
+                    const num = parseInt(d);
+                    return isNaN(num) ? null : Math.abs(num) % 10; // Ensure it's a single digit
+                })
+                .filter(d => d !== null);
+            
+            if (digits.length === 0) {
+                alert('No valid digits found. Please enter numbers 0-9.');
+                return;
+            }
+            
+            // Count frequency of each digit
+            const frequency = Array(10).fill(0);
+            digits.forEach(digit => {
+                frequency[digit]++;
+            });
+            
+            // Calculate percentages
+            const percentages = frequency.map(count => 
+                ((count / digits.length) * 100).toFixed(2)
+            );
+            
+            // Display results
+            displayFrequencyTable(frequency, percentages, digits.length);
+            createChart(frequency, percentages);
+            displaySummary(frequency, digits.length);
+            
+            resultsContainer.style.display = 'block';
+        }
+        
+        // Display frequency table
+        function displayFrequencyTable(frequency, percentages, total) {
+            const tbody = frequencyTable.querySelector('tbody');
+            tbody.innerHTML = '';
+            
+            for (let i = 0; i < 10; i++) {
+                const row = document.createElement('tr');
+                
+                row.innerHTML = `
+                    <td>${i}</td>
+                    <td>${frequency[i]}</td>
+                    <td>${percentages[i]}%</td>
+                `;
+                
+                // Highlight most frequent digit
+                if (frequency[i] === Math.max(...frequency)) {
+                    row.style.backgroundColor = '#e8f4fc';
+                }
+                
+                tbody.appendChild(row);
+            }
+        }
+        
+        // Create chart
+        function createChart(frequency, percentages) {
+            const ctx = document.getElementById('digitChart').getContext('2d');
+            
+            // Destroy previous chart if it exists
+            if (digitChart) {
+                digitChart.destroy();
+            }
+            
+            digitChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+                    datasets: [{
+                        label: 'Frequency (%)',
+                        data: percentages,
+                        backgroundColor: 'rgba(52, 152, 219, 0.7)',
+                        borderColor: 'rgba(52, 152, 219, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: 'Percentage (%)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Digit'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Display summary
+        function displaySummary(frequency, total) {
+            const maxCount = Math.max(...frequency);
+            const mostFrequentDigits = frequency
+                .map((count, digit) => ({ digit, count }))
+                .filter(item => item.count === maxCount)
+                .map(item => item.digit);
+            
+            const expectedAverage = (total / 10).toFixed(2);
+            const deviation = frequency.map(count => Math.abs(count - expectedAverage));
+            const avgDeviation = (deviation.reduce((a, b) => a + b, 0) / 10).toFixed(2);
+            
+            let summaryHTML = `
+                <p><strong>Total digits analyzed:</strong> ${total}</p>
+                <p><strong>Most frequent digit(s):</strong> ${mostFrequentDigits.join(', ')} 
+                (appearing ${maxCount} times, ${((maxCount/total)*100).toFixed(2)}%)</p>
+                <p><strong>Expected average per digit:</strong> ${expectedAverage}</p>
+                <p><strong>Average deviation:</strong> ${avgDeviation}</p>
+            `;
+            
+            // Check for potential biases
+            const biasThreshold = 2.0; // Standard deviations
+            const expectedFreq = total / 10;
+            const stdDev = Math.sqrt(expectedFreq * 0.9); // For binomial distribution
+            
+            let biasedDigits = [];
+            for (let i = 0; i < 10; i++) {
+                const zScore = (frequency[i] - expectedFreq) / stdDev;
+                if (Math.abs(zScore) > biasThreshold) {
+                    biasedDigits.push({ digit: i, zScore: zScore.toFixed(2) });
+                }
+            }
+            
+            if (biasedDigits.length > 0) {
+                summaryHTML += `<p><strong>Potential biases detected:</strong></p><ul>`;
+                biasedDigits.forEach(bias => {
+                    summaryHTML += `<li>Digit ${bias.digit} (Z-score: ${bias.zScore})</li>`;
+                });
+                summaryHTML += `</ul>`;
+            } else {
+                summaryHTML += `<p>No significant biases detected in the data.</p>`;
+            }
+            
+            summaryDiv.innerHTML = summaryHTML;
+        }
+        
+        // Export data as CSV
+        function exportData() {
+            const inputText = digitInput.value;
+            if (!inputText.trim()) {
+                alert('No data to export.');
+                return;
+            }
+            
+            const digits = inputText
+                .split(/[\s,]+/)
+                .filter(d => d !== '')
+                .map(d => parseInt(d))
+                .filter(d => !isNaN(d));
+            
+            // Create CSV content
+            let csvContent = "Digit\n";
+            digits.forEach(digit => {
+                csvContent += `${digit}\n`;
+            });
+            
+            // Create download link
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', 'deriv_digit_analysis.csv');
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        
+        // Initialize with example data
+        loadExampleData();
+    </script>
+</body>
+</html>
